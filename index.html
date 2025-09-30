@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Computer Vision with Teachable Machine</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', 'Roboto', Arial, sans-serif;
+            background: linear-gradient(135deg, #43b97b 0%, #2bb7a7 40%, #7fa4d9 80%, #b2d2e9 100%);
+            position: relative;
+            overflow: hidden;
+        }
+        body::before, body::after {
+            content: "";
+            position: absolute;
+            border-radius: 50%;
+            z-index: 0;
+        }
+        body::before {
+            width: 400px;
+            height: 400px;
+            left: -120px;
+            top: -120px;
+            background: radial-gradient(circle at 30% 30%, #43b97b 0%, #2bb7a7 100%);
+            opacity: 0.35;
+        }
+        body::after {
+            width: 320px;
+            height: 320px;
+            right: -100px;
+            bottom: -100px;
+            background: radial-gradient(circle at 70% 70%, #7fa4d9 0%, #b2d2e9 100%);
+            opacity: 0.35;
+        }
+        .container {
+            background: #fff;
+            box-shadow: 0 4px 24px rgba(44,62,80,0.12);
+            border-radius: 1rem;
+            padding: 2.5rem 2rem;
+            max-width: 520px;
+            width: 100%;
+            text-align: center;
+            border: 1px solid #e0eafc;
+            position: relative;
+            overflow: hidden;
+        }
+        .container::before {
+            content: "";
+            position: absolute;
+            top: -60px;
+            right: -60px;
+            width: 120px;
+            height: 120px;
+            background: linear-gradient(135deg, #2a5298 0%, #1e3c72 100%);
+            opacity: 0.10;
+            border-radius: 50%;
+            z-index: 0;
+        }
+        h1 {
+            font-size: 2.1rem;
+            margin-bottom: 1.2rem;
+            color: #1e3c72;
+            letter-spacing: 1px;
+            font-weight: 700;
+            z-index: 1;
+            position: relative;
+        }
+        .teachable-machine {
+            margin-top: 2rem;
+            z-index: 1;
+            position: relative;
+        }
+        .container p {
+            color: #2a5298;
+            font-size: 1.08rem;
+            margin-bottom: 8px;
+            z-index: 1;
+            position: relative;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            font-weight: 600;
+            color: #fff;
+            background: linear-gradient(90deg, #64ef92 0%, #38f9d7 2%, #9ab6fc 100%);
+            border: none;
+            border-radius: 2rem;
+            padding: 0.85rem 2.2rem;
+            font-size: 1.15rem;
+            box-shadow: 0 4px 16px rgba(44,62,80,0.10);
+            cursor: pointer;
+            margin-bottom: 1rem;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.18s, box-shadow 0.18s;
+        }
+        .emoji {
+            font-size: 1.2rem;
+            pointer-events: none;
+        }
+        .btn:hover, .btn:focus {
+            background: linear-gradient(90deg, #9ab6fc 0%, #38f9d7 98%, #64ef92 100%);
+            transform: scale(1.07) rotate(-2deg);
+            box-shadow: 0 8px 32px rgba(44,62,80,0.18);
+            outline: none;
+        }
+        .btn:active {
+            transform: scale(0.97);
+        }
+        #webcam-container {
+            margin: 1.2rem 0 0.5rem 0;
+        }
+        #label-container {
+            margin-top: 0.5rem;
+        }
+        @media (max-width: 600px) {
+            .container {
+                padding: 1.2rem 0.5rem;
+                max-width: 98vw;
+            }
+            h1 {
+                font-size: 1.3rem;
+            }
+            .btn {
+                font-size: 1rem;
+                padding: 0.6rem 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Teachable Machine Demo</h1>
+        <div class="teachable-machine">
+            <button type="button" class="btn" id="startStopBtn" onclick="toggleWebcam()">Start <span class="emoji">✨</span></button>
+            <div id="webcam-container"></div>
+            <div id="label-container"></div>
+            <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+            <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+            <script type="text/javascript">
+                // More API functions here:
+                // https://github.com/googlecreativelab/teachablemachine-community/tree/master/libraries/image
+
+                // the link to your model provided by Teachable Machine export panel
+                const URL = "https://teachablemachine.withgoogle.com/models/Fx7kzrKCz/";
+
+                let model, webcam, labelContainer, maxPredictions;
+                let webcamActive = false;
+                let loopId = null;
+
+                async function toggleWebcam() {
+                    const btn = document.getElementById("startStopBtn");
+                    const emoji = btn.querySelector('.emoji');
+                    if (!webcamActive) {
+                        btn.childNodes[0].nodeValue = "Stop ";
+                        emoji.textContent = "🛑";
+                        await startWebcam();
+                        webcamActive = true;
+                    } else {
+                        btn.childNodes[0].nodeValue = "Start ";
+                        emoji.textContent = "✨";
+                        stopWebcam();
+                        webcamActive = false;
+                    }
+                }
+
+                async function startWebcam() {
+                    const modelURL = URL + "model.json";
+                    const metadataURL = URL + "metadata.json";
+                    if (!model) {
+                        model = await tmImage.load(modelURL, metadataURL);
+                        maxPredictions = model.getTotalClasses();
+                    }
+                    const flip = true;
+                    webcam = new tmImage.Webcam(200, 200, flip);
+                    await webcam.setup();
+                    await webcam.play();
+                    document.getElementById("webcam-container").innerHTML = "";
+                    document.getElementById("webcam-container").appendChild(webcam.canvas);
+                    labelContainer = document.getElementById("label-container");
+                    labelContainer.innerHTML = "";
+                    for (let i = 0; i < maxPredictions; i++) {
+                        labelContainer.appendChild(document.createElement("div"));
+                    }
+                    loopId = requestAnimationFrame(loop);
+                }
+
+                function stopWebcam() {
+                    if (webcam && webcam.webcam) {
+                        webcam.stop();
+                    }
+                    if (loopId) {
+                        cancelAnimationFrame(loopId);
+                        loopId = null;
+                    }
+                    document.getElementById("webcam-container").innerHTML = "";
+                    document.getElementById("label-container").innerHTML = "";
+                }
+
+                async function loop() {
+                    if (webcamActive) {
+                        webcam.update();
+                        await predict();
+                        loopId = requestAnimationFrame(loop);
+                    }
+                }
+
+                async function predict() {
+                    if (!model || !webcam || !labelContainer) return;
+                    const prediction = await model.predict(webcam.canvas);
+                    for (let i = 0; i < maxPredictions; i++) {
+                        const classPrediction =
+                            prediction[i].className + ": " + prediction[i].probability.toFixed(2);
+                        labelContainer.childNodes[i].innerHTML = classPrediction;
+                    }
+                }
+            </script>
+        </div>
+    </div>
+</body>
+</html>
